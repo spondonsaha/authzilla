@@ -1,0 +1,20 @@
+node_modules/
+dist/
+reports/
+
+# Local target workspaces and scan evidence
+launchdarkly/
+clockify/
+scripts/
+scan.config.yaml
+
+*.local.yaml
+*.local.yml
+.env
+.env.*
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

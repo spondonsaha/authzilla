@@ -1,0 +1,6 @@
+[
+  { "role": "alice", "method": "GET", "path": "/pets/1001", "status": 200 },
+  { "role": "alice", "method": "GET", "path": "/admin/users", "status": 403 },
+  { "role": "bob", "method": "GET", "path": "/me", "status": 200 },
+  { "role": "bob", "method": "DELETE", "path": "/pets/1002", "status": 403 }
+]

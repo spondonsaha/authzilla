@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Authzilla — dashboard</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <div class="brand">Authzilla</div>
+      <div class="sub">Authorization (BAC/BOLA) matrix scanner</div>
+    </div>
+    <div class="header-status">
+      <span id="statusDot" class="dot"></span>
+      <span id="statusText">Idle</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel setup">
+      <div class="setup-head">
+        <div>
+          <h1>Run an authorization scan</h1>
+          <p class="muted">
+            Choose a config, keep safe mode on, and run. Every request and response is kept in
+            <strong>Results</strong>, even when no findings are found.
+          </p>
+        </div>
+        <button id="scan" class="primary big" type="button">Run safe scan</button>
+      </div>
+
+      <div class="setup-grid">
+        <label class="field">
+          <span>Config</span>
+          <select id="config"></select>
+          <span id="policySummary" class="help">Loading configs…</span>
+        </label>
+
+        <label class="field">
+          <span>What to test</span>
+          <select id="scope">
+            <option value="coverage">Policy coverage (recommended)</option>
+            <option value="single">One endpoint</option>
+            <option value="custom">Custom endpoint filters</option>
+          </select>
+          <span id="scopeHelp" class="help">Test every endpoint allowed by the selected config.</span>
+        </label>
+
+        <label id="singleWrap" class="field" hidden>
+          <span>Endpoint</span>
+          <input id="singleEndpoint" list="endpointOptions" placeholder="GET /v1/workspaces/{workspaceId}/expenses/{expenseId}" />
+          <span class="help">Pick one endpoint from the policy datalist.</span>
+        </label>
+
+        <label id="customWrap" class="field wide" hidden>
+          <span>Endpoint filters</span>
+          <textarea id="customOnly" rows="2" placeholder="GET /v1/workspaces/{workspaceId}/expenses/{expenseId}"></textarea>
+          <span class="help">One method/path per line. Blank lines are ignored.</span>
+        </label>
+      </div>
+
+      <div class="preset-row">
+        <span class="preset-label">Quick start</span>
+        <button id="presetMatrix" class="chip" type="button">Safe matrix scan</button>
+        <button id="presetBola" class="chip" type="button">Expense BOLA check</button>
+        <button id="presetDry" class="chip" type="button">Dry run</button>
+        <button id="browsePolicy" class="chip" type="button">View policy</button>
+        <button id="refreshConfigs" class="chip" type="button">Reload configs</button>
+      </div>
+
+      <details class="advanced">
+        <summary>Advanced options</summary>
+        <div class="advanced-body">
+          <div class="advanced-grid">
+            <label class="check"><input id="safe" type="checkbox" checked /> Safe mode <span class="hint">(no write requests)</span></label>
+            <label class="check"><input id="bola" type="checkbox" /> BOLA probes <span class="hint">(replay other roles' object IDs)</span></label>
+            <label class="check"><input id="bypass" type="checkbox" /> Bypass probes <span class="hint">(path/header variants on denied endpoints)</span></label>
+            <label class="check"><input id="bypassWrites" type="checkbox" /> Include write bypass <span class="hint">(requires safe mode off)</span></label>
+            <label class="check"><input id="dryRun" type="checkbox" /> Dry run <span class="hint">(build the plan, send nothing)</span></label>
+          </div>
+
+          <div id="writeWarning" class="warning hidden">
+            <label class="check">
+              <input id="confirmWrites" type="checkbox" />
+              Safe mode is off. I understand this scan may create, modify, or delete data.
+            </label>
+          </div>
+
+          <div class="field">
+            <span>Roles</span>
+            <div id="roles" class="roles"></div>
+          </div>
+
+          <label class="field">
+            <span>Report output directory</span>
+            <input id="outDir" type="text" value="reports/gui" />
+            <span class="help">Relative paths are kept inside this project.</span>
+          </label>
+        </div>
+      </details>
+    </section>
+
+    <section id="resultEmpty" class="panel empty-state">
+      <strong>No scan yet.</strong>
+      <span class="muted">Pick a config and run a safe scan. Request and response evidence will appear here.</span>
+    </section>
+
+    <section id="resultArea" hidden>
+      <div class="result-head">
+        <div>
+          <h2>Results</h2>
+          <div id="resultMeta" class="muted"></div>
+        </div>
+        <div id="reportLinks" class="links"></div>
+      </div>
+
+      <div id="cards" class="cards"></div>
+
+      <nav class="tabs">
+        <button class="active" data-tab="results" type="button">Results</button>
+        <button data-tab="matrix" type="button">Access matrix</button>
+        <button data-tab="policy" type="button">Policy</button>
+        <button data-tab="logs" type="button">Logs</button>
+      </nav>
+
+      <section id="tab-results" class="tab active">
+        <div id="findingsSection"></div>
+
+        <div class="panel">
+          <div class="section-head">
+            <div>
+              <h3>All tests &amp; evidence</h3>
+              <div id="attemptSummary" class="muted"></div>
+            </div>
+            <div class="filters">
+              <input id="attemptFilter" type="text" placeholder="Filter endpoint, role, or status…" />
+              <select id="outcomeFilter">
+                <option value="all">All outcomes</option>
+                <option value="vuln">Findings</option>
+                <option value="pass">Pass</option>
+                <option value="skipped">Skipped</option>
+                <option value="info">Info</option>
+                <option value="unknown">Unknown policy</option>
+                <option value="error">Error</option>
+                <option value="inconclusive">Inconclusive</option>
+              </select>
+            </div>
+          </div>
+          <div id="attempts"></div>
+        </div>
+      </section>
+
+      <section id="tab-matrix" class="tab">
+        <div id="matrix" class="panel"><span class="muted">No matrix data yet.</span></div>
+      </section>
+
+      <section id="tab-policy" class="tab">
+        <div id="policy" class="panel"><span class="muted">Choose a config to load its policy.</span></div>
+      </section>
+
+      <section id="tab-logs" class="tab">
+        <div id="logs" class="logs"></div>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="detailsDialog">
+    <div class="dialog-head">
+      <h3 id="detailsTitle">Request / response</h3>
+      <button id="detailsClose" type="button" aria-label="Close">Close</button>
+    </div>
+    <div id="detailsBody" class="dialog-body"></div>
+  </dialog>
+
+  <datalist id="endpointOptions"></datalist>
+  <script src="/app.js"></script>
+</body>
+</html>

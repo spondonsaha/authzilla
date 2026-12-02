@@ -1,0 +1,117 @@
+# Authzilla — demo scan configuration.
+#
+# Point this at your own API. Keep credentials out of source control by using
+# environment references instead of literals, e.g.:
+#
+#   token: "{{env:ADMIN_TOKEN}}"
+#
+# then run:  node --env-file=.env ./dist/cli.js run -c scan.config.yaml
+
+target:
+  baseUrl: http://127.0.0.1:8787/api
+  openapi: ./openapi.yaml
+
+roles:
+  admin:
+    auth:
+      type: bearer
+      token: admin-token
+  alice:
+    auth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      value: alice-key
+  bob:
+    auth:
+      type: cookie
+      cookies:
+        session: bob-session
+  anon:
+    auth:
+      type: none
+
+policy:
+  # authoritative: an allow-list per role is final (pre-hybrid behaviour).
+  # hybrid: fall through to observed traffic, then inferred heuristics, then default.
+  mode: authoritative
+  # none | safe | aggressive. Used by hybrid mode when no manual/observed decision exists.
+  infer: safe
+  # Anything not explicitly allowed for a role is expected to be denied.
+  default: deny
+  # Optional observed-traffic evidence. JSON/YAML arrays, { events: [...] }, or a
+  # role map like { alice: ["GET /pets"], bob: { deny: ["GET /admin/users"] } }.
+  # observed:
+  #   file: ./observed.example.json
+  #   allowStatuses: [200, 201, 204]
+  #   denyStatuses: [401, 403, 404]
+  # No matrix yet? Run a safe discovery pass that records observed evidence:
+  #   authzilla run -c examples/scan.config.yaml --safe --record-observed observed.json
+  # Successful deny-probes are deliberately not recorded, because they may be bugs.
+  # Optional authorization-bypass probes (CLI: --bypass / --bypass-writes).
+  # They retry deny-expected endpoints with path normalization and proxy headers.
+  # bypass:
+  #   enabled: false
+  #   pathVariants: [trailing-slash, duplicate-slash, case, semicolon,
+  #                  suffix-json, encoded-slash]
+  #   headers:
+  #     x-forwarded-for: 127.0.0.1
+  #     x-real-ip: 127.0.0.1
+  #   allowWrites: false
+  # A correct denial is any of these status codes. 404 counts because hiding
+  # another tenant's object behind "not found" is a valid access-control result.
+  denyStatuses: [401, 403, 404]
+  # Roles that are allowed to bypass object ownership (e.g. super admins).
+  superRoles: [admin]
+  rules:
+    - role: admin
+      allow:
+        - GET /pets
+        - POST /pets
+        - GET /pets/{petId}
+        - DELETE /pets/{petId}
+        - GET /admin/users
+        - GET /me
+    - role: alice
+      allow:
+        - GET /pets
+        - POST /pets
+        - GET /pets/{petId}
+        - DELETE /pets/{petId}
+        - GET /me
+    - role: bob
+      allow:
+        - GET /pets
+        - POST /pets
+        - GET /pets/{petId}
+        - DELETE /pets/{petId}
+        - GET /me
+    - role: anon
+      allow:
+        - GET /pets
+
+# Pull values out of responses and reuse them in later requests.
+extract:
+  - endpoint: POST /pets
+    jsonpath: $.id
+    name: petId
+    scope: role
+
+# Optional pre-seeded resources (id -> owner), for data you do not create in the scan.
+# resources:
+#   - var: petId
+#     owner: alice
+#     value: 1001
+
+inputs: {}
+
+# Optional per-endpoint request overrides to make setup payloads valid.
+# requests:
+#   "POST /pets":
+#     body:
+#       name: "scan-{{role}}"
+
+defaults:
+  timeoutMs: 15000
+  concurrency: 4
+  followRedirects: false
