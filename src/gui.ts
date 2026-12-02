@@ -1,4 +1,4 @@
-﻿import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
 import {
   createServer,
   IncomingMessage,
@@ -7,7 +7,7 @@ import {
 } from 'node:http';
 import path from 'node:path';
 import { loadConfig } from './config';
-import { extractEndpoints, loadBundledSpec } from './spec';
+import { loadEndpoints } from './endpoints';
 import { resolvePolicy } from './plan';
 import { runScan } from './runner';
 import { sanitizeResult, writeReports } from './report';
@@ -169,21 +169,9 @@ function resolveConfig(value: string, configDir: string): ConfigEntry {
   return entry;
 }
 
-function resolveSpec(
-  config: { target: { openapi: string } },
-  configDir: string,
-  override?: string,
-): string {
-  const source = override ?? config.target.openapi;
-  if (/^https?:\/\//i.test(source)) return source;
-  if (override) return path.resolve(source);
-  return path.resolve(configDir, source);
-}
-
 function buildPolicyView(entry: ConfigEntry): Promise<PolicyView> {
   const { config, configDir } = loadConfig(entry.path);
-  return loadBundledSpec(resolveSpec(config, configDir)).then(doc => {
-    const endpoints = extractEndpoints(doc);
+  return loadEndpoints(config, configDir).then(({ endpoints, source }) => {
     const coverage = config.policy.coverage ?? [];
     const inScope =
       coverage.length > 0
@@ -240,7 +228,7 @@ function buildPolicyView(entry: ConfigEntry): Promise<PolicyView> {
       name: entry.name,
       config: entry.relative,
       target: config.target.baseUrl,
-      spec: resolveSpec(config, configDir),
+      spec: source,
       mode: config.policy.mode,
       infer: config.policy.infer,
       defaultPolicy: config.policy.default,
@@ -474,9 +462,8 @@ export async function startGui(
           void (async () => {
             try {
               const { config, configDir: entryDir } = loadConfig(entry.path);
-              const doc = await loadBundledSpec(resolveSpec(config, entryDir));
-              const endpoints = extractEndpoints(doc);
-              pushLog(`loaded ${endpoints.length} endpoint(s) from ${resolveSpec(config, entryDir)}`);
+              const { endpoints, source } = await loadEndpoints(config, entryDir);
+              pushLog(`loaded ${endpoints.length} endpoint(s) from ${source}`);
 
               const result = await runScan(config, endpoints, {
                 only,

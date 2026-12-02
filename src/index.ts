@@ -1,6 +1,8 @@
 export * from './types';
 export { loadConfig } from './config';
+export { loadEndpoints } from './endpoints';
 export { extractEndpoints, loadBundledSpec, sampleFromSchema } from './spec';
+export { buildGraphQLEndpoints, loadGraphQLEndpoints, parseGraphQLOperations } from './graphql';
 export { runScan } from './runner';
 export type { RunOptions } from './runner';
 export {

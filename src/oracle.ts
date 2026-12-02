@@ -1,7 +1,25 @@
-﻿import { Attempt, Finding, Severity } from './types';
+import { Attempt, Finding, Severity } from './types';
 import { bodyConfirmsValue, hasStringBody } from './utils';
 
 const WRITE_METHODS = new Set(['post', 'put', 'patch', 'delete']);
+
+function isEmptyGraphQLData(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === 'object') {
+    const values = Object.values(value as Record<string, unknown>);
+    return values.length === 0 || values.every(isEmptyGraphQLData);
+  }
+  return false;
+}
+
+/** GraphQL often returns HTTP 200 with `errors` and null data for authorization failures. */
+export function isGraphQLDenied(endpoint: Attempt['endpoint'], json: unknown): boolean {
+  if (!endpoint.graphql || !json || typeof json !== 'object') return false;
+  const payload = json as { errors?: unknown; data?: unknown };
+  if (!Array.isArray(payload.errors) || payload.errors.length === 0) return false;
+  return payload.data === undefined || payload.data === null || isEmptyGraphQLData(payload.data);
+}
 
 /**
  * Decide whether an unauthorized 2xx response is a finding, and how severe.
@@ -15,8 +33,9 @@ export function evaluateAttempt(attempt: Attempt, denyStatuses: number[]): void 
   }
 
   const status = res.status;
-  const success = status >= 200 && status < 300;
-  const denied = denyStatuses.includes(status);
+  const gqlDenied = isGraphQLDenied(attempt.endpoint, res.json);
+  const success = status >= 200 && status < 300 && !gqlDenied;
+  const denied = denyStatuses.includes(status) || gqlDenied;
 
   if (attempt.expected === 'unknown') {
     attempt.outcome = 'unknown';

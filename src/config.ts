@@ -1,4 +1,4 @@
-﻿import { readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { z } from 'zod';
@@ -77,11 +77,29 @@ const resourceSchema = z.object({
   value: scalar,
 });
 
+const graphqlSchema = z
+  .object({
+    endpoint: z.string().min(1).default('/graphql'),
+    operations: z.string().min(1).optional(),
+    document: z.string().min(1).optional(),
+    variables: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
+  })
+  .refine(value => value.operations !== undefined || value.document !== undefined, {
+    message: 'graphql.operations or graphql.document is required',
+    path: ['operations'],
+  });
+
 const schema = z.object({
-  target: z.object({
-    baseUrl: z.string().url(),
-    openapi: z.string().min(1),
-  }),
+  target: z
+    .object({
+      baseUrl: z.string().url(),
+      openapi: z.string().min(1).optional(),
+      graphql: graphqlSchema.optional(),
+    })
+    .refine(value => value.openapi !== undefined || value.graphql !== undefined, {
+      message: 'target.openapi or target.graphql is required',
+      path: ['openapi'],
+    }),
   roles: z.record(z.string(), roleSchema),
   policy: z
     .object({

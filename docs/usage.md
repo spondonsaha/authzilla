@@ -25,6 +25,14 @@ Use the demo config:
 node dist/cli.js run -c examples/scan.config.yaml
 ```
 
+GraphQL demo:
+
+```bash
+npm run mock:graphql
+# second terminal
+npm run demo:graphql
+```
+
 ### Options
 
 | Option | Description |

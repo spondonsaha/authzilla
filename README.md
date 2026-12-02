@@ -5,10 +5,10 @@
 <h1 align="center">Authzilla</h1>
 
 <p align="center">
-  Find broken access control in OpenAPI APIs.
+  Find broken access control in OpenAPI and GraphQL APIs.
 </p>
 
-Authzilla takes a set of role credentials, calls every endpoint in an OpenAPI spec as each role, and reports where the API lets someone do more than it should. It finds **BAC** (vertical privilege escalation) and **BOLA** (broken object-level authorization) issues.
+Authzilla takes a set of role credentials, calls every REST endpoint or GraphQL operation as each role, and reports where the API lets someone do more than it should. It finds **BAC** (vertical privilege escalation) and **BOLA** (broken object-level authorization) issues.
 
 Use it on APIs you own or have explicit permission to test.
 
@@ -40,6 +40,20 @@ HIGH      BAC   GET /admin/users  actor=alice
 ```
 
 Reports are written to `reports/`.
+
+### GraphQL demo
+
+```bash
+npm run mock:graphql
+```
+
+In a second terminal:
+
+```bash
+npm run demo:graphql
+```
+
+The demo runs 7 operations and reports BOLA on `GetPet` and `UpdatePet`, plus BAC on `AdminUsers`.
 
 ## Scan your own API
 
@@ -74,6 +88,8 @@ policy:
         - GET /users/{id}
 ```
 
+For GraphQL, use `target.graphql.operations` instead of `target.openapi`; see [GraphQL](docs/graphql.md).
+
 Then build and run:
 
 ```bash
@@ -99,6 +115,8 @@ node dist/cli.js run -c scan.config.yaml
 | --- | --- |
 | `npm run mock` | Start the local vulnerable demo API |
 | `npm run demo` | Scan the demo API |
+| `npm run mock:graphql` | Start the local GraphQL demo |
+| `npm run demo:graphql` | Scan the GraphQL demo |
 | `npm run build` | Build the CLI |
 | `node dist/cli.js run -c <config>` | Run a scan |
 | `node dist/cli.js validate -c <config>` | Check config and policy coverage without sending requests |
@@ -111,11 +129,13 @@ node dist/cli.js run -c scan.config.yaml
 - **BAC** — a role reaches an endpoint that policy says it must not reach.
 - **BOLA** — a role reads or changes another role's object.
 - **Bypass** — path variants or proxy headers get around an expected denial.
+- **GraphQL** — named queries and mutations, variable-driven BOLA, and `200` error responses treated as denials.
 - **Policy gaps** — endpoints with no allow or deny decision.
 
 ## Documentation
 
 - [Configuration](docs/configuration.md) — auth, policy, BOLA setup, request overrides, bypass
+- [GraphQL](docs/graphql.md) — operations, variables, BOLA, limitations
 - [Usage](docs/usage.md) — all CLI options, GUI, reports, CI, troubleshooting
 - [Safety](docs/safety.md) — authorization, secrets, and responsible use
 
@@ -123,7 +143,7 @@ node dist/cli.js run -c scan.config.yaml
 
 ```text
 src/        scanner implementation
-examples/   intentionally vulnerable Petstore demo
+examples/   intentionally vulnerable REST and GraphQL demos
 web/        GUI frontend
 assets/     logo and static assets
 docs/       detailed documentation
@@ -136,6 +156,7 @@ reports/    generated reports (ignored by Git)
 npm run typecheck
 npm run build
 npm run demo
+npm run demo:graphql
 ```
 
 ## License

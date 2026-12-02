@@ -10,6 +10,7 @@ import {
   Severity,
 } from './types';
 import { deepClone, nowStamp, redactHeaders, redactQuery, truncate } from './utils';
+import { isGraphQLDenied } from './oracle';
 
 const SEV_RANK: Record<Severity, number> = {
   critical: 0,
@@ -137,7 +138,9 @@ export function printMatrix(result: ScanResult): void {
     const key = attempt.endpoint.key;
     const row = rows.get(key) ?? {};
     const status = attempt.response
-      ? String(attempt.response.status)
+      ? `${attempt.response.status}${
+          isGraphQLDenied(attempt.endpoint, attempt.response.json) ? '!' : ''
+        }`
       : attempt.error
         ? 'err'
         : 'skip';
@@ -159,7 +162,10 @@ export function printMatrix(result: ScanResult): void {
   const pad = (value: string, width: number): string =>
     value.length >= width ? value.slice(0, width - 1) + '…' : value.padEnd(width);
 
-  console.log(`\n${pc.bold('Access matrix — HTTP status per role')} ${pc.dim('(skip = id unavailable, err = transport error)')}`);
+  console.log(
+    `\n${pc.bold('Access matrix — HTTP status per role')} ` +
+      pc.dim('(skip = id unavailable, err = transport error, ! = GraphQL error)'),
+  );
   console.log(pc.dim(pad('ENDPOINT', pathWidth) + ' ' + roles.map(r => pad(r, roleWidth)).join('')));
   console.log(pc.dim('─'.repeat(pathWidth + 1 + roles.length * roleWidth)));
 
@@ -169,6 +175,7 @@ export function printMatrix(result: ScanResult): void {
         const value = row[role] ?? '·';
         const cell = pad(value, roleWidth);
         if (value === 'skip' || value === '·') return pc.dim(cell);
+        if (value.endsWith('!')) return pc.yellow(cell);
         if (/^2\d\d$/.test(value)) return pc.green(cell);
         if (/^(401|403)$/.test(value)) return pc.dim(cell);
         if (value === 'err') return pc.red(cell);

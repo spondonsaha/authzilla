@@ -1,4 +1,4 @@
-﻿export type Scalar = string | number | boolean;
+export type Scalar = string | number | boolean;
 
 export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'head' | 'options';
 
@@ -103,8 +103,29 @@ export interface ResourceSeed {
   value: Scalar;
 }
 
+export interface GraphQLTargetConfig {
+  /** GraphQL HTTP path, for example "/graphql". */
+  endpoint: string;
+  /** Path to a .graphql document containing named operations, relative to the config. */
+  operations?: string;
+  /** Inline GraphQL document. Use this instead of `operations`. */
+  document?: string;
+  /** Per-operation variable values. Keys are operation names; "*" applies to all. */
+  variables?: Record<string, Record<string, unknown>>;
+}
+
+export interface GraphQLEndpointMeta {
+  operationName?: string;
+  operationType: 'query' | 'mutation' | 'subscription';
+  document: string;
+}
+
 export interface ScanConfig {
-  target: { baseUrl: string; openapi: string };
+  target: {
+    baseUrl: string;
+    openapi?: string;
+    graphql?: GraphQLTargetConfig;
+  };
   roles: Record<string, RoleConfig>;
   policy: {
     /** "authoritative" keeps the old allow-list semantics; "hybrid" falls through to observed/inferred evidence. */
@@ -150,6 +171,7 @@ export interface EndpointSpec {
   bodyContentType?: string;
   bodyExample?: unknown;
   security?: unknown;
+  graphql?: GraphQLEndpointMeta;
 }
 
 export type AttemptKind = 'state' | 'bac' | 'bola' | 'bypass';

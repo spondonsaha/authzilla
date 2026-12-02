@@ -1,0 +1,57 @@
+query ListPets {
+  pets {
+    id
+    name
+    owner
+  }
+}
+
+query GetPet($id: ID!) {
+  pet(id: $id) {
+    id
+    name
+    owner
+  }
+}
+
+mutation CreatePet($name: String!) {
+  createPet(name: $name) {
+    id
+    name
+    owner
+  }
+}
+
+query AdminUsers {
+  adminUsers {
+    id
+    email
+  }
+}
+
+mutation UpdatePet($id: ID!, $name: String!) {
+  updatePet(id: $id, name: $name) {
+    id
+    name
+    owner
+  }
+}
+
+query SearchPets($term: String!) {
+  searchPets(term: $term) {
+    ...PetFields
+  }
+}
+
+fragment PetFields on Pet {
+  id
+  name
+  owner
+}
+
+query Me {
+  me {
+    id
+    role
+  }
+}

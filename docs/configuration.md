@@ -47,6 +47,9 @@ policy:
 | --- | --- |
 | `baseUrl` | API origin, for example `https://api.example.com` |
 | `openapi` | Path or URL to the OpenAPI document, relative to the config file |
+| `graphql` | GraphQL endpoint and operations document; see [GraphQL](graphql.md) |
+
+Provide `openapi`, `graphql`, or both.
 
 If your OpenAPI paths already include a prefix such as `/api/v2`, do not repeat it in `baseUrl`.
 

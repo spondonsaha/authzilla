@@ -1,4 +1,4 @@
-﻿import {
+import {
   Attempt,
   EndpointSpec,
   HttpRequestRecord,
@@ -55,7 +55,9 @@ function matchesOnly(endpoint: EndpointSpec, patterns?: string[]): boolean {
     const pattern = raw.trim();
     if (!pattern) return true;
     if (/^[A-Za-z]+\s+\//.test(pattern)) return matchEndpointKey(pattern, endpoint.key);
-    if (/^[A-Za-z]+$/.test(pattern)) return endpoint.method === pattern.toLowerCase();
+    if (/^(get|post|put|patch|delete|head|options)$/i.test(pattern)) {
+      return endpoint.method === pattern.toLowerCase();
+    }
     return (
       endpoint.key.toLowerCase().includes(pattern.toLowerCase()) ||
       endpoint.pathTemplate.toLowerCase().includes(pattern.toLowerCase())
@@ -64,7 +66,7 @@ function matchesOnly(endpoint: EndpointSpec, patterns?: string[]): boolean {
 }
 
 function varsForRole(state: RunState, role: string): Record<string, Scalar> {
-  return { ...state.globalVars, ...(state.scopes[role] ?? {}) };
+  return { role, ...state.globalVars, ...(state.scopes[role] ?? {}) };
 }
 
 function pullAnyOwned(state: RunState, name: string): Scalar | undefined {

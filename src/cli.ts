@@ -1,10 +1,10 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Command } from 'commander';
 import pc from 'picocolors';
 import { loadConfig } from './config';
-import { extractEndpoints, loadBundledSpec } from './spec';
+import { loadEndpoints } from './endpoints';
 import { runScan } from './runner';
 import { printConsole, printMatrix, sanitizeResult, writeReports } from './report';
 import { resolvePolicy } from './plan';
@@ -19,17 +19,6 @@ program
       'probe every endpoint across roles, chain response values, and report access-control failures.',
   )
   .version('0.1.0');
-
-function resolveSpec(
-  config: { target: { openapi: string } },
-  configDir: string,
-  override?: string,
-): string {
-  const source = override ?? config.target.openapi;
-  if (/^https?:\/\//i.test(source)) return source;
-  if (override) return path.resolve(source);
-  return path.resolve(configDir, source);
-}
 
 program
   .command('run')
@@ -64,8 +53,7 @@ program
       }
 
       const { config, configDir } = loadConfig(options.config);
-      const doc = await loadBundledSpec(resolveSpec(config, configDir, options.spec));
-      const endpoints = extractEndpoints(doc);
+      const { endpoints } = await loadEndpoints(config, configDir, options.spec);
 
       const result = await runScan(config, endpoints, {
         only: options.only,
@@ -187,12 +175,11 @@ program
   .action(async (options: any) => {
     try {
       const { config, configDir } = loadConfig(options.config);
-      const doc = await loadBundledSpec(resolveSpec(config, configDir, options.spec));
-      const endpoints = extractEndpoints(doc);
+      const { endpoints, source } = await loadEndpoints(config, configDir, options.spec);
       const roles = Object.keys(config.roles);
 
       console.log(pc.bold(`Config: ${path.resolve(options.config)}`));
-      console.log(pc.bold(`Spec:   ${resolveSpec(config, configDir, options.spec)}`));
+      console.log(pc.bold(`Spec:   ${source}`));
       console.log(`Endpoints: ${endpoints.length}   Roles: ${roles.length}   Base URL: ${config.target.baseUrl}`);
 
       const coverage = config.policy.coverage ?? [];

@@ -13,6 +13,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "demo": "tsx src/cli.ts run -c examples/scan.config.yaml",
     "mock": "node examples/mock-server.mjs",
+    "demo:graphql": "tsx src/cli.ts run -c examples/graphql/scan.config.yaml",
+    "mock:graphql": "node examples/graphql/mock-server.mjs",
     "gui": "tsx src/cli.ts gui"
   },
   "engines": {
@@ -21,6 +23,7 @@
   "dependencies": {
     "@apidevtools/swagger-parser": "^10.1.0",
     "commander": "^12.1.0",
+    "graphql": "^17.1.0",
     "jsonpath-plus": "^10.0.0",
     "picocolors": "^1.1.0",
     "yaml": "^2.5.0",
