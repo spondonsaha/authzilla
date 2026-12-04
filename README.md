@@ -154,20 +154,20 @@ node dist/cli.js run -c scan.config.yaml
 
 ## What it checks
 
-- **BAC** — a role reaches an endpoint that policy says it must not reach.
-- **BOLA** — a role reads or changes another role's object.
-- **Bypass** — path variants, proxy headers, or `HEAD`/`OPTIONS` verb tampering get around an expected denial.
-- **GraphQL** — named or introspection-generated queries and mutations, variable-driven BOLA, and `200` error responses treated as denials.
-- **Discovery and imports** — OpenAPI probing, GraphQL introspection, and HAR/Postman endpoint extraction.
-- **Policy gaps** — endpoints with no allow or deny decision.
+- **BAC** - a role reaches an endpoint that policy says it must not reach.
+- **BOLA** - a role reads or changes another role's object.
+- **Bypass** - path variants, proxy headers, or `HEAD`/`OPTIONS` verb tampering get around an expected denial.
+- **GraphQL** - named or introspection-generated queries and mutations, variable-driven BOLA, and `200` error responses treated as denials.
+- **Discovery and imports** - OpenAPI probing, GraphQL introspection, and HAR/Postman endpoint extraction.
+- **Policy gaps** - endpoints with no allow or deny decision.
 
 ## Documentation
 
-- [Configuration](docs/configuration.md) — auth, policy, discovery, imports, BOLA setup, request overrides, bypass
-- [GraphQL](docs/graphql.md) — operations, introspection, variables, BOLA, limitations
-- [Technical reference](docs/technical.md) — architecture, scan lifecycle, policy, reports
-- [Usage](docs/usage.md) — all CLI options, GUI, reports, CI, troubleshooting
-- [Safety](docs/safety.md) — authorization, secrets, and responsible use
+- [Configuration](docs/configuration.md) - auth, policy, discovery, imports, BOLA setup, request overrides, bypass
+- [GraphQL](docs/graphql.md) - operations, introspection, variables, BOLA, limitations
+- [Technical reference](docs/technical.md) - architecture, scan lifecycle, policy, reports
+- [Usage](docs/usage.md) - all CLI options, GUI, reports, CI, troubleshooting
+- [Safety](docs/safety.md) - authorization, secrets, and responsible use
 
 ## Project layout
 
@@ -191,4 +191,4 @@ npm run demo:graphql
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT - see [LICENSE](LICENSE).
