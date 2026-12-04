@@ -4,7 +4,12 @@ import YAML from 'yaml';
 import { z } from 'zod';
 import { ScanConfig } from './types';
 import { normalizeObservedPayload } from './policy';
-import { DEFAULT_BYPASS_HEADERS, DEFAULT_BYPASS_PATH_VARIANTS } from './bypass';
+import {
+  DEFAULT_BYPASS_HEADERS,
+  DEFAULT_BYPASS_METHODS,
+  DEFAULT_BYPASS_PATH_VARIANTS,
+} from './bypass';
+import { DEFAULT_DISCOVERY_PATHS } from './discovery';
 
 const scalar = z.union([z.string(), z.number(), z.boolean()]);
 
@@ -60,6 +65,9 @@ const bypassSchema = z.object({
   enabled: z.boolean().default(false),
   pathVariants: z.array(z.string()).default(DEFAULT_BYPASS_PATH_VARIANTS),
   headers: z.record(z.string(), z.string()).default(DEFAULT_BYPASS_HEADERS),
+  methods: z
+    .array(z.enum(['get', 'post', 'put', 'patch', 'delete', 'head', 'options']))
+    .default(DEFAULT_BYPASS_METHODS),
   allowWrites: z.boolean().default(false),
 });
 
@@ -83,11 +91,33 @@ const graphqlSchema = z
     operations: z.string().min(1).optional(),
     document: z.string().min(1).optional(),
     variables: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
+    introspection: z.boolean().default(false),
+    headers: z.record(z.string(), z.string()).optional(),
+    timeoutMs: z.number().int().positive().default(15000),
   })
-  .refine(value => value.operations !== undefined || value.document !== undefined, {
-    message: 'graphql.operations or graphql.document is required',
-    path: ['operations'],
-  });
+  .refine(
+    value =>
+      value.operations !== undefined ||
+      value.document !== undefined ||
+      value.introspection === true,
+    {
+      message: 'graphql.operations, graphql.document, or graphql.introspection is required',
+      path: ['operations'],
+    },
+  );
+
+const discoverySchema = z.object({
+  enabled: z.boolean().default(true),
+  paths: z.array(z.string().min(1)).default(DEFAULT_DISCOVERY_PATHS),
+  headers: z.record(z.string(), z.string()).optional(),
+  timeoutMs: z.number().int().positive().default(5000),
+});
+
+const importSchema = z.object({
+  type: z.enum(['har', 'postman']),
+  path: z.string().min(1),
+  role: z.string().min(1).optional(),
+});
 
 const schema = z.object({
   target: z
@@ -95,11 +125,21 @@ const schema = z.object({
       baseUrl: z.string().url(),
       openapi: z.string().min(1).optional(),
       graphql: graphqlSchema.optional(),
+      discovery: discoverySchema.optional(),
+      imports: z.array(importSchema).default([]),
     })
-    .refine(value => value.openapi !== undefined || value.graphql !== undefined, {
-      message: 'target.openapi or target.graphql is required',
-      path: ['openapi'],
-    }),
+    .refine(
+      value =>
+        value.openapi !== undefined ||
+        value.graphql !== undefined ||
+        value.discovery?.enabled === true ||
+        value.imports.length > 0,
+      {
+        message:
+          'target needs openapi, graphql, discovery.enabled, or imports',
+        path: ['openapi'],
+      },
+    ),
   roles: z.record(z.string(), roleSchema),
   policy: z
     .object({
@@ -193,8 +233,11 @@ export function loadConfig(configPath: string): LoadedConfig {
 
   const rawPolicy = (result.data as { policy?: { mode?: string; observed?: unknown } })
     .policy;
+  const hasImports =
+    Array.isArray((result.data as { target?: { imports?: unknown[] } }).target?.imports) &&
+    ((result.data as { target?: { imports?: unknown[] } }).target?.imports?.length ?? 0) > 0;
   if (rawPolicy && !rawPolicy.mode) {
-    rawPolicy.mode = rawPolicy.observed ? 'hybrid' : 'authoritative';
+    rawPolicy.mode = rawPolicy.observed || hasImports ? 'hybrid' : 'authoritative';
   }
 
   const config = result.data as ScanConfig;

@@ -5,6 +5,8 @@ import { Command } from 'commander';
 import pc from 'picocolors';
 import { loadConfig } from './config';
 import { loadEndpoints } from './endpoints';
+import { discoverOpenApiSpecs, DEFAULT_DISCOVERY_PATHS } from './discovery';
+import { importHar, importPostman } from './importers';
 import { runScan } from './runner';
 import { printConsole, printMatrix, sanitizeResult, writeReports } from './report';
 import { resolvePolicy } from './plan';
@@ -15,7 +17,7 @@ const program = new Command();
 program
   .name('authzilla')
   .description(
-    'Authorization (BAC/BOLA) test-matrix engine for OpenAPI APIs. Load role credentials once, ' +
+    'Authorization (BAC/BOLA) test-matrix engine for OpenAPI and GraphQL APIs. Load role credentials once, ' +
       'probe every endpoint across roles, chain response values, and report access-control failures.',
   )
   .version('0.1.0');
@@ -33,7 +35,7 @@ program
   .option('--dry-run', 'build the plan without sending requests')
   .option('--safe', 'skip state-changing methods during deny/BOLA probes')
   .option('--no-bola', 'skip horizontal BOLA probes')
-  .option('--bypass', 'retry deny-expected endpoints with path/header bypass variants')
+  .option('--bypass', 'retry deny-expected endpoints with path/header/method bypass variants')
   .option(
     '--bypass-writes',
     'include state-changing endpoints in bypass probes (requires safe mode off)',
@@ -168,8 +170,140 @@ program
   });
 
 program
+  .command('discover')
+  .description('Probe common OpenAPI locations without running a scan')
+  .option('-c, --config <file>', 'scan config file (YAML/JSON)', 'scan.config.yaml')
+  .option('--path <paths...>', 'spec paths to probe instead of the configured defaults')
+  .option('--timeout <ms>', 'per-request timeout in milliseconds', (v: string) => parseInt(v, 10))
+  .option('--json', 'emit JSON to stdout')
+  .action(async (options: any) => {
+    try {
+      const { config } = loadConfig(options.config);
+      const paths =
+        Array.isArray(options.path) && options.path.length > 0
+          ? options.path
+          : config.target.discovery?.paths ?? DEFAULT_DISCOVERY_PATHS;
+      const found = await discoverOpenApiSpecs(config.target.baseUrl, {
+        paths,
+        headers: config.target.discovery?.headers,
+        timeoutMs: Number.isFinite(options.timeout)
+          ? options.timeout
+          : config.target.discovery?.timeoutMs ?? 5000,
+      });
+
+      const summary = found.map(item => ({
+        path: item.path,
+        url: item.url,
+        version:
+          typeof item.document.openapi === 'string'
+            ? `OpenAPI ${item.document.openapi}`
+            : `Swagger ${String(item.document.swagger)}`,
+      }));
+      if (options.json) {
+        process.stdout.write(JSON.stringify(summary, null, 2) + '\n');
+      } else if (summary.length === 0) {
+        process.stdout.write(`No OpenAPI document found for ${config.target.baseUrl}\n`);
+      } else {
+        process.stdout.write(`Discovered ${summary.length} OpenAPI document(s):\n`);
+        for (const item of summary) {
+          process.stdout.write(`  ${item.path}  ${item.version}  ${item.url}\n`);
+        }
+      }
+      if (summary.length === 0) process.exitCode = 1;
+    } catch (error) {
+      process.stderr.write(pc.red(`Error: ${(error as Error).message}\n`));
+      process.exitCode = 1;
+    }
+  });
+
+program
+  .command('import')
+  .description('Extract endpoints, observed traffic, and starter variables from HAR or Postman')
+  .requiredOption('--type <type>', 'import format: har or postman')
+  .requiredOption('--file <file>', 'HAR or Postman collection JSON file')
+  .option('-c, --config <file>', 'scan config used for baseUrl and role defaults')
+  .option('--base-url <url>', 'base URL used to strip path prefixes')
+  .option('--role <role>', 'role name attached to observed traffic')
+  .option('--out <file>', 'write the imported data as JSON')
+  .option('--json', 'emit JSON to stdout')
+  .action(async (options: any) => {
+    try {
+      const type = String(options.type).toLowerCase();
+      if (type !== 'har' && type !== 'postman') {
+        throw new Error('--type must be har or postman.');
+      }
+      let baseUrl = options.baseUrl as string | undefined;
+      let role = options.role as string | undefined;
+      if (options.config) {
+        const { config } = loadConfig(options.config);
+        baseUrl = baseUrl ?? config.target.baseUrl;
+        role = role ?? Object.keys(config.roles)[0];
+      }
+      if (!baseUrl) throw new Error('Provide --config or --base-url.');
+      if (!role) role = 'imported';
+
+      const file = path.resolve(options.file);
+      const result =
+        type === 'har'
+          ? importHar(file, baseUrl, role)
+          : importPostman(file, baseUrl, role);
+
+      if (options.out) {
+        const outPath = path.resolve(options.out);
+        mkdirSync(path.dirname(outPath), { recursive: true });
+        writeFileSync(
+          outPath,
+          JSON.stringify(
+            {
+              generatedAt: new Date().toISOString(),
+              target: baseUrl,
+              role,
+              endpoints: result.endpoints,
+              observed: { events: result.events },
+              inputs: result.inputs,
+            },
+            null,
+            2,
+          ),
+          'utf8',
+        );
+      }
+
+      if (options.json) {
+        process.stdout.write(
+          JSON.stringify(
+            {
+              endpoints: result.endpoints,
+              events: result.events,
+              inputs: result.inputs,
+            },
+            null,
+            2,
+          ) + '\n',
+        );
+      } else {
+        process.stdout.write(
+          `Imported ${result.endpoints.length} endpoint(s), ${result.events.length} observed event(s), ` +
+            `${Object.keys(result.inputs).length} starter variable(s) as role "${role}".\n`,
+        );
+        for (const endpoint of result.endpoints) process.stdout.write(`  ${endpoint.key}\n`);
+        const inputNames = Object.keys(result.inputs);
+        if (inputNames.length > 0) {
+          process.stdout.write(`Starter variables: ${inputNames.join(', ')}\n`);
+        }
+      }
+      if (options.out) process.stderr.write(pc.dim(`Imported data: ${path.resolve(options.out)}\n`));
+    } catch (error) {
+      process.stderr.write(pc.red(`Error: ${(error as Error).message}\n`));
+      process.exitCode = 1;
+    }
+  });
+
+program
   .command('validate')
-  .description('Load config + spec, show policy coverage, and report unmatched rules (no requests sent)')
+  .description(
+    'Load config + endpoints, show policy coverage, and report unmatched rules (no scan probes)',
+  )
   .option('-c, --config <file>', 'scan config file (YAML/JSON)', 'scan.config.yaml')
   .option('-s, --spec <file>', 'override OpenAPI spec path or URL')
   .action(async (options: any) => {

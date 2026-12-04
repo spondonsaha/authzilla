@@ -10,6 +10,15 @@
 target:
   baseUrl: http://127.0.0.1:8787/api
   openapi: ./openapi.yaml
+  # No openapi file? Probe common locations instead:
+  # discovery:
+  #   enabled: true
+  #   paths: [/openapi.json, /swagger.json, /v3/api-docs]
+  # Or add captured traffic:
+  # imports:
+  #   - type: har
+  #     path: ./capture.har
+  #     role: alice
 
 roles:
   admin:
@@ -49,14 +58,21 @@ policy:
   #   authzilla run -c examples/scan.config.yaml --safe --record-observed observed.json
   # Successful deny-probes are deliberately not recorded, because they may be bugs.
   # Optional authorization-bypass probes (CLI: --bypass / --bypass-writes).
-  # They retry deny-expected endpoints with path normalization and proxy headers.
+  # They retry deny-expected endpoints with path normalization, proxy headers,
+  # and HEAD/OPTIONS verb tampering on GET endpoints.
   # bypass:
   #   enabled: false
   #   pathVariants: [trailing-slash, duplicate-slash, case, semicolon,
-  #                  suffix-json, encoded-slash]
+  #                  suffix-json, encoded-slash, dot-segment, path-traversal,
+  #                  encoded-dot, null-byte]
+  #   methods: [head, options]
   #   headers:
   #     x-forwarded-for: 127.0.0.1
-  #     x-real-ip: 127.0.0.1
+  #     x-original-url: "{path}"
+  #     x-rewrite-url: "{path}"
+  #     x-http-method-override: GET
+  #     x-forwarded-proto: https
+  #     forwarded: "for=127.0.0.1;proto=https;host=localhost"
   #   allowWrites: false
   # A correct denial is any of these status codes. 404 counts because hiding
   # another tenant's object behind "not found" is a valid access-control result.

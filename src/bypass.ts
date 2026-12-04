@@ -1,4 +1,4 @@
-import { BypassConfig, BypassVariant, EndpointSpec } from './types';
+import { BypassConfig, BypassVariant, EndpointSpec, HttpMethod } from './types';
 
 export const DEFAULT_BYPASS_PATH_VARIANTS = [
   'trailing-slash',
@@ -7,6 +7,10 @@ export const DEFAULT_BYPASS_PATH_VARIANTS = [
   'semicolon',
   'suffix-json',
   'encoded-slash',
+  'dot-segment',
+  'path-traversal',
+  'encoded-dot',
+  'null-byte',
 ];
 
 export const DEFAULT_BYPASS_HEADERS: Record<string, string> = {
@@ -14,7 +18,14 @@ export const DEFAULT_BYPASS_HEADERS: Record<string, string> = {
   'x-real-ip': '127.0.0.1',
   'x-client-ip': '127.0.0.1',
   'x-forwarded-host': 'localhost',
+  'x-original-url': '{path}',
+  'x-rewrite-url': '{path}',
+  'x-http-method-override': 'GET',
+  'x-forwarded-proto': 'https',
+  forwarded: 'for=127.0.0.1;proto=https;host=localhost',
 };
+
+export const DEFAULT_BYPASS_METHODS: HttpMethod[] = ['head', 'options'];
 
 function isPlaceholder(segment: string): boolean {
   return segment.includes('{') || segment.includes('}');
@@ -50,6 +61,26 @@ function encodeLastSlash(path: string): string | undefined {
   return path.replace(/\/([^/]+)$/, '%2F$1');
 }
 
+function withDotSegment(path: string): string | undefined {
+  if (!path.startsWith('/')) return undefined;
+  return `/.${path}`;
+}
+
+function withPathTraversal(path: string): string | undefined {
+  if (!path.startsWith('/')) return undefined;
+  return `/..;${path}`;
+}
+
+function withEncodedDot(path: string): string | undefined {
+  if (!path.startsWith('/')) return undefined;
+  return `/%2e${path}`;
+}
+
+function withNullByte(path: string): string | undefined {
+  if (!path || path.endsWith('/')) return undefined;
+  return `${path}%00`;
+}
+
 function pathVariant(name: string, path: string): string | undefined {
   switch (name) {
     case 'trailing-slash':
@@ -64,6 +95,14 @@ function pathVariant(name: string, path: string): string | undefined {
       return appendToLastSegment(path, '.json');
     case 'encoded-slash':
       return encodeLastSlash(path);
+    case 'dot-segment':
+      return withDotSegment(path);
+    case 'path-traversal':
+      return withPathTraversal(path);
+    case 'encoded-dot':
+      return withEncodedDot(path);
+    case 'null-byte':
+      return withNullByte(path);
     default:
       return undefined;
   }
@@ -88,17 +127,38 @@ function pathVariants(endpoint: EndpointSpec, config?: BypassConfig): BypassVari
   return variants;
 }
 
-function headerVariants(config?: BypassConfig): BypassVariant[] {
+function headerVariants(endpoint: EndpointSpec, config?: BypassConfig): BypassVariant[] {
   const headers = config?.headers ?? DEFAULT_BYPASS_HEADERS;
   return Object.entries(headers)
     .filter(([name, value]) => name.trim() && value !== undefined)
-    .map(([name, value]) => ({
-      name: `header:${name.toLowerCase()}`,
-      description: `send ${name}: ${value}`,
-      headers: { [name]: value },
+    .map(([name, value]) => {
+      const resolved = value
+        .replace(/\{path\}/g, endpoint.pathTemplate)
+        .replace(/\{method\}/g, endpoint.method.toUpperCase());
+      return {
+        name: `header:${name.toLowerCase()}`,
+        description: `send ${name}: ${resolved}`,
+        headers: { [name]: resolved },
+      };
+    });
+}
+
+function methodVariants(endpoint: EndpointSpec, config?: BypassConfig): BypassVariant[] {
+  if (endpoint.method !== 'get') return [];
+  const methods = config?.methods ?? DEFAULT_BYPASS_METHODS;
+  return methods
+    .filter(method => method !== 'get')
+    .map(method => ({
+      name: `method:${method}`,
+      description: `send ${method.toUpperCase()} instead of GET`,
+      method,
     }));
 }
 
 export function bypassVariants(endpoint: EndpointSpec, config?: BypassConfig): BypassVariant[] {
-  return [...pathVariants(endpoint, config), ...headerVariants(config)];
+  return [
+    ...pathVariants(endpoint, config),
+    ...headerVariants(endpoint, config),
+    ...methodVariants(endpoint, config),
+  ];
 }

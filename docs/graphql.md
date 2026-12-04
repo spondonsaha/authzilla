@@ -2,7 +2,7 @@
 
 Authzilla can test named GraphQL queries and mutations over HTTP.
 
-It does not generate tests from a schema yet. You provide a `.graphql` document with named operations, and Authzilla turns each operation into a testable endpoint.
+You can provide a `.graphql` document with named operations, or enable introspection so Authzilla generates operations from the schema.
 
 ## Config
 
@@ -51,6 +51,25 @@ extract:
 
 Use `graphql.document` instead of `graphql.operations` for an inline document.
 
+### Introspection
+
+When the endpoint allows introspection, Authzilla can generate one operation per query and mutation field:
+
+```yaml
+target:
+  baseUrl: https://api.example.com
+  graphql:
+    endpoint: /graphql
+    introspection: true
+    headers:
+      authorization: "Bearer {{env:DOCS_TOKEN}}"
+    timeoutMs: 15000
+```
+
+Generated operation names use the field name, for example `POST /graphql#Query_user` and `POST /graphql#Mutation_createUser`. Object fields are selected with `__typename`; required arguments become variables with generated defaults. Override those variables under `graphql.variables` using the generated operation name.
+
+Introspection is off by default and sends a POST request during `validate` and before the scan.
+
 ## Operations
 
 ```graphql
@@ -96,7 +115,9 @@ Authzilla generates simple defaults from the variable type:
 | `Int` / `Float` | `0` |
 | `Boolean` | `true` |
 | List | `[]` |
-| Custom scalar / input object | `{}` |
+| Enum | First enum value |
+| Input object | Required fields with generated defaults |
+| Custom scalar | `"string"` |
 
 Override them under `graphql.variables`:
 
@@ -157,7 +178,8 @@ Authzilla treats that as a denial, not a finding. In the console matrix it is sh
 
 ## Limitations
 
-- No schema introspection or automatic operation generation yet.
+- Introspection must be enabled on the server and in the config.
+- Introspection-generated operations select object fields with `__typename`; add a manual document for deeper selections.
 - Subscriptions are skipped.
 - Authorization is tested per operation, not per field or resolver.
 - Field-level and nested object authorization need manual review.
@@ -176,4 +198,11 @@ Run one operation:
 
 ```bash
 node dist/cli.js run -c examples/graphql/scan.config.yaml --only GetPet
+```
+
+Test schema-generated operations:
+
+```bash
+node dist/cli.js validate -c scan.config.yaml
+node dist/cli.js run -c scan.config.yaml --only Query_user
 ```

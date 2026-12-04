@@ -1,6 +1,8 @@
 import path from 'node:path';
 import { extractEndpoints, loadBundledSpec } from './spec';
 import { loadGraphQLEndpoints } from './graphql';
+import { discoverOpenApiSpecs } from './discovery';
+import { loadImports } from './importers';
 import { EndpointSpec, ScanConfig } from './types';
 
 export interface LoadedEndpoints {
@@ -27,16 +29,56 @@ export async function loadEndpoints(
     const doc = await loadBundledSpec(source);
     endpoints.push(...extractEndpoints(doc));
     sources.push(source);
+  } else if (config.target.discovery?.enabled) {
+    const found = await discoverOpenApiSpecs(config.target.baseUrl, config.target.discovery);
+    if (found.length > 0) {
+      endpoints.push(...extractEndpoints(found[0].document));
+      sources.push(found[0].url);
+    }
   }
 
   if (config.target.graphql) {
-    endpoints.push(...loadGraphQLEndpoints(config.target.graphql, configDir));
+    endpoints.push(
+      ...(await loadGraphQLEndpoints(
+        config.target.graphql,
+        configDir,
+        config.target.baseUrl,
+      )),
+    );
     sources.push(`graphql:${config.target.graphql.endpoint}`);
   }
 
-  if (endpoints.length === 0) {
-    throw new Error('No endpoints found. Provide target.openapi or target.graphql.');
+  const imported = loadImports(config, configDir);
+  if (imported.endpoints.length > 0) {
+    endpoints.push(...imported.endpoints);
+    sources.push(`imports(${imported.endpoints.length} endpoint(s))`);
+  }
+  if (imported.events.length > 0) {
+    const observed =
+      config.policy.observed ??
+      {
+        events: [],
+        allowStatuses: [],
+        denyStatuses: [],
+      };
+    observed.events.push(...imported.events);
+    config.policy.observed = observed;
+  }
+  for (const [name, value] of Object.entries(imported.inputs)) {
+    if (!(name in config.inputs)) config.inputs[name] = value;
   }
 
-  return { endpoints, source: sources.join(', ') };
+  const unique = new Map<string, EndpointSpec>();
+  for (const endpoint of endpoints) {
+    if (!unique.has(endpoint.key)) unique.set(endpoint.key, endpoint);
+  }
+  const result = [...unique.values()].sort((a, b) => a.key.localeCompare(b.key));
+
+  if (result.length === 0) {
+    throw new Error(
+      'No endpoints found. Provide target.openapi, target.graphql, target.discovery, or target.imports.',
+    );
+  }
+
+  return { endpoints: result, source: sources.join(', ') };
 }

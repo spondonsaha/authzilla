@@ -47,11 +47,70 @@ policy:
 | --- | --- |
 | `baseUrl` | API origin, for example `https://api.example.com` |
 | `openapi` | Path or URL to the OpenAPI document, relative to the config file |
-| `graphql` | GraphQL endpoint and operations document; see [GraphQL](graphql.md) |
+| `graphql` | GraphQL endpoint and operations or introspection; see [GraphQL](graphql.md) |
+| `discovery` | Probe common OpenAPI locations when `openapi` is not set |
+| `imports` | HAR or Postman collections that add endpoints and observed traffic |
 
-Provide `openapi`, `graphql`, or both.
+Provide at least one of `openapi`, `graphql`, `discovery.enabled`, or `imports`.
 
 If your OpenAPI paths already include a prefix such as `/api/v2`, do not repeat it in `baseUrl`.
+
+### Spec discovery
+
+Probe common OpenAPI locations when no explicit `openapi` file or `--spec` override is given:
+
+```yaml
+target:
+  baseUrl: https://api.example.com
+  discovery:
+    enabled: true
+    paths:
+      - /openapi.json
+      - /swagger.json
+      - /v3/api-docs
+    headers:
+      authorization: "Bearer {{env:DOCS_TOKEN}}"
+    timeoutMs: 5000
+```
+
+Use the CLI to inspect what is reachable without running a scan:
+
+```bash
+node dist/cli.js discover -c scan.config.yaml
+```
+
+The first valid document found is used for the scan.
+
+### Importing HAR or Postman
+
+Add captured traffic as an endpoint source:
+
+```yaml
+target:
+  baseUrl: https://api.example.com
+  imports:
+    - type: har
+      path: ./capture.har
+      role: user
+    - type: postman
+      path: ./collection.json
+      role: admin
+```
+
+Each import produces:
+
+- Endpoints with method, path, query/header parameters, and body examples.
+- Observed traffic events when the capture includes a response status.
+- Starter input variables from path, query, and collection variables.
+
+Imported endpoints use synthetic paths such as `GET /users/{id}`. Sensitive headers such as `Authorization` and `Cookie` are not copied into endpoint definitions. If `role` is omitted, the first configured role is used.
+
+Imported observed traffic influences policy in `hybrid` mode. If `policy.mode` is omitted, configuring imports switches the default to `hybrid`. Preview an import with:
+
+```bash
+node dist/cli.js import --type har --file capture.har \
+  --base-url https://api.example.com --role user
+```
 
 ## roles
 
@@ -245,11 +304,29 @@ Set `skip: true` to exclude an endpoint.
 
 ## Authorization bypass probes
 
-Bypass mode retries endpoints that should be denied using path variants and proxy headers:
+Bypass mode retries endpoints that should be denied using path variants, proxy headers, and HTTP verb tampering:
 
 ```bash
 node dist/cli.js run -c scan.config.yaml --bypass
 ```
+
+Default path variants include trailing slash, duplicate slash, case changes, `;.json`, `.json`, `%2F`, `/./`, `..;/`, `%2e`, and `%00`. Default headers include forwarding and rewrite headers such as `X-Forwarded-For`, `X-Original-URL`, `X-Rewrite-URL`, `X-HTTP-Method-Override`, `X-Forwarded-Proto`, and `Forwarded`. GET endpoints are also retried as `HEAD` and `OPTIONS`.
+
+Override them under `policy.bypass`:
+
+```yaml
+policy:
+  bypass:
+    enabled: true
+    pathVariants: [trailing-slash, dot-segment, path-traversal, encoded-dot, null-byte]
+    methods: [head, options]
+    headers:
+      x-original-url: "{path}"
+      forwarded: "for=127.0.0.1;proto=https;host=localhost"
+    allowWrites: false
+```
+
+`{path}` and `{method}` in a header value are replaced with the endpoint path and method. Empty arrays disable that category.
 
 Write endpoints are excluded by default. Include them explicitly:
 

@@ -1,7 +1,7 @@
 {
   "name": "authzilla",
   "version": "0.1.0",
-  "description": "Authzilla — authorization (BAC/BOLA) test-matrix engine for OpenAPI APIs. Load role credentials once, auto-probe every endpoint across roles, chain values between responses, and report access-control failures.",
+  "description": "Authzilla — authorization (BAC/BOLA) test-matrix engine for OpenAPI and GraphQL APIs. Load role credentials once, discover or import endpoints, probe them across roles, chain values between responses, and report access-control failures.",
   "license": "MIT",
   "bin": {
     "authzilla": "dist/cli.js"

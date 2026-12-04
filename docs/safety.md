@@ -8,6 +8,7 @@ Authzilla is for testing APIs you own or have explicit permission to test.
 - Prefer test accounts and disposable resources.
 - Start with `--safe` to avoid write requests.
 - Do not run `--bypass-writes` unless the target owner has approved write testing.
+- Treat spec discovery and GraphQL introspection as requests; they run during `validate` when enabled.
 - Stop if you see unexpected production impact.
 
 ## Secrets

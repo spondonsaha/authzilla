@@ -169,9 +169,14 @@ export function buildBolaBypassCases(
         ...base,
         bypass: variant,
         headers: variant.headers,
-        requestEndpoint: variant.path
-          ? { ...base.endpoint, pathTemplate: variant.path }
-          : undefined,
+        requestEndpoint:
+          variant.path || variant.method
+            ? {
+                ...base.endpoint,
+                ...(variant.path ? { pathTemplate: variant.path } : {}),
+                ...(variant.method ? { method: variant.method } : {}),
+              }
+            : undefined,
       });
     }
   }
@@ -214,9 +219,14 @@ export function buildBypassCases(
           role,
           bypass: variant,
           headers: variant.headers,
-          requestEndpoint: variant.path
-            ? { ...endpoint, pathTemplate: variant.path }
-            : undefined,
+          requestEndpoint:
+            variant.path || variant.method
+              ? {
+                  ...endpoint,
+                  ...(variant.path ? { pathTemplate: variant.path } : {}),
+                  ...(variant.method ? { method: variant.method } : {}),
+                }
+              : undefined,
         });
       }
     }

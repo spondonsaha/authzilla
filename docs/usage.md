@@ -33,6 +33,16 @@ npm run mock:graphql
 npm run demo:graphql
 ```
 
+GraphQL introspection can replace a manual operations document:
+
+```yaml
+target:
+  baseUrl: https://api.example.com
+  graphql:
+    endpoint: /graphql
+    introspection: true
+```
+
 ### Options
 
 | Option | Description |
@@ -47,7 +57,7 @@ npm run demo:graphql
 | `--dry-run` | Build the plan without sending requests |
 | `--safe` | Skip state-changing methods during deny and BOLA probes |
 | `--no-bola` | Skip horizontal BOLA probes |
-| `--bypass` | Retry deny-expected endpoints with bypass variants |
+| `--bypass` | Retry deny-expected endpoints with path, header, and method variants |
 | `--bypass-writes` | Include write endpoints in bypass probes; requires safe mode off |
 | `--matrix` | Print the role-by-endpoint status table |
 | `--json` | Print JSON to stdout |
@@ -68,7 +78,32 @@ node dist/cli.js run -c scan.config.yaml --safe
 
 # Bypass probes on read endpoints
 node dist/cli.js run -c scan.config.yaml --bypass
+
+# Probe common specs without a scan
+node dist/cli.js discover -c scan.config.yaml --json
 ```
+
+## Discover an OpenAPI document
+
+```bash
+node dist/cli.js discover -c scan.config.yaml
+```
+
+Probes the configured discovery paths, or `/openapi.json`, `/swagger.json`, and `/v3/api-docs`. Use `--path` to override the paths and `--json` for machine-readable output. `discover` sends unauthenticated GET requests unless `target.discovery.headers` is set.
+
+## Import HAR or Postman traffic
+
+```bash
+node dist/cli.js import --type har --file capture.har \
+  --base-url https://api.example.com --role user
+```
+
+```bash
+node dist/cli.js import --type postman --file collection.json \
+  --config scan.config.yaml
+```
+
+The command prints extracted endpoints, observed events, and starter variables. Add `--out imported.json` to save the result, or `--json` to print it. Sensitive headers are not copied.
 
 ## Validate a config
 
@@ -76,7 +111,7 @@ node dist/cli.js run -c scan.config.yaml --bypass
 node dist/cli.js validate -c scan.config.yaml
 ```
 
-This loads the config and spec, shows policy coverage, and lists rules that match no endpoint. No requests are sent.
+This loads the config and endpoints, shows policy coverage, and lists rules that match no endpoint. It does not run scan probes, but discovery and GraphQL introspection may send requests when enabled.
 
 ## GUI
 

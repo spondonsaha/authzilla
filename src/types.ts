@@ -71,6 +71,8 @@ export interface BypassVariant {
   description: string;
   /** Rewritten path template used for the request. */
   path?: string;
+  /** Replacement HTTP method used for the request. */
+  method?: HttpMethod;
   /** Extra headers merged after authentication. */
   headers?: Record<string, string>;
 }
@@ -81,6 +83,8 @@ export interface BypassConfig {
   pathVariants: string[];
   /** Extra request headers to try. Empty disables header variants. */
   headers: Record<string, string>;
+  /** HTTP methods to try instead of GET, for verb-tampering probes. */
+  methods: HttpMethod[];
   /** Include state-changing endpoints. Off by default. */
   allowWrites: boolean;
 }
@@ -112,6 +116,30 @@ export interface GraphQLTargetConfig {
   document?: string;
   /** Per-operation variable values. Keys are operation names; "*" applies to all. */
   variables?: Record<string, Record<string, unknown>>;
+  /** Generate operations from an enabled introspection endpoint when no document is supplied. */
+  introspection?: boolean;
+  /** Headers used for the introspection request. */
+  headers?: Record<string, string>;
+  /** Introspection request timeout in milliseconds. */
+  timeoutMs?: number;
+}
+
+export interface DiscoveryConfig {
+  enabled: boolean;
+  /** Absolute paths probe the origin and any base path; relative paths join target.baseUrl. */
+  paths: string[];
+  /** Headers used while probing, for example a documentation bearer token. */
+  headers?: Record<string, string>;
+  /** Per-request timeout in milliseconds. */
+  timeoutMs: number;
+}
+
+export interface ImportConfig {
+  type: 'har' | 'postman';
+  /** Path to the HAR or Postman collection, relative to the scan config. */
+  path: string;
+  /** Role name attached to observed events from this import. */
+  role?: string;
 }
 
 export interface GraphQLEndpointMeta {
@@ -125,6 +153,8 @@ export interface ScanConfig {
     baseUrl: string;
     openapi?: string;
     graphql?: GraphQLTargetConfig;
+    discovery?: DiscoveryConfig;
+    imports?: ImportConfig[];
   };
   roles: Record<string, RoleConfig>;
   policy: {
